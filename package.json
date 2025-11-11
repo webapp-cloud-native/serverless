@@ -1,0 +1,23 @@
+{
+  "name": "email-verification-lambda",
+  "version": "1.0.0",
+  "description": "Lambda function for user email verification",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"No tests yet\" && exit 0"
+  },
+  "keywords": [
+    "lambda",
+    "email",
+    "verification",
+    "aws",
+    "ses"
+  ],
+  "author": "Aniruddha Chitte",
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/client-ses": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0"
+  }
+}
