@@ -1,0 +1,61 @@
+name: Deploy Lambda Function
+
+on:
+    push:
+        branches:
+            - main
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v3
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v3
+              with:
+                  node-version: "20"
+
+            - name: Install dependencies
+              run: npm install --production
+
+            - name: Create deployment package
+              run: |
+                  zip -r lambda-function.zip index.js node_modules/ package.json
+
+            - name: Configure AWS credentials for DEV
+              uses: aws-actions/configure-aws-credentials@v2
+              with:
+                  aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
+                  aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
+                  aws-region: us-east-1
+
+            - name: Deploy to DEV Lambda
+              run: |
+                  aws lambda update-function-code \
+                    --function-name aniruddha-dev-vpc-email-verification \
+                    --zip-file fileb://lambda-function.zip
+
+            - name: Wait for DEV deployment
+              run: sleep 10
+
+            - name: Configure AWS credentials for DEMO
+              uses: aws-actions/configure-aws-credentials@v2
+              with:
+                  aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEMO }}
+                  aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEMO }}
+                  aws-region: us-east-1
+
+            - name: Deploy to DEMO Lambda
+              run: |
+                  aws lambda update-function-code \
+                    --function-name aniruddha-demo-vpc-email-verification \
+                    --zip-file fileb://lambda-function.zip
+
+            - name: Deployment Summary
+              run: |
+                  echo "✅ Lambda function deployed successfully to DEV and DEMO accounts"
+                  echo "DEV Function: aniruddha-dev-vpc-email-verification"
+                  echo "DEMO Function: aniruddha-demo-vpc-email-verification"
