@@ -100,7 +100,7 @@ async function checkIfEmailSent(email, token) {
  * Send verification email via SES
  */
 async function sendVerificationEmail(email, token, firstName) {
-  const verificationLink = `http://${DOMAIN_NAME}/v1/user/verify?email=${encodeURIComponent(
+  const verificationLink = `https://${DOMAIN_NAME}/v1/user/verify?email=${encodeURIComponent(
     email
   )}&token=${token}`;
 
