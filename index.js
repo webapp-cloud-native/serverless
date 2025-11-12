@@ -33,7 +33,8 @@ exports.handler = async (event) => {
     const snsMessage = JSON.parse(event.Records[0].Sns.Message);
     console.log("SNS Message:", JSON.stringify(snsMessage, null, 2));
 
-    const { email, token, firstName } = snsMessage;
+    // CRITICAL FIX: Changed from firstName to first_name to match SNS message
+    const { email, token, first_name } = snsMessage;
 
     if (!email || !token) {
       console.error("Missing required fields: email or token");
@@ -43,56 +44,63 @@ exports.handler = async (event) => {
       };
     }
 
-    // Check if email was already sent to prevent duplicates
-    const alreadySent = await checkIfEmailSent(email, token);
-    if (alreadySent) {
-      console.log(`Email already sent to ${email} with token ${token}`);
+    console.log(`Processing verification for: ${email}`);
+
+    // Check if email was already sent for this token (prevent duplicates)
+    const existingEmails = await checkExistingEmail(email, token);
+
+    if (existingEmails && existingEmails.length > 0) {
+      console.log(`Duplicate email detected for ${email}, skipping send`);
       return {
         statusCode: 200,
-        body: JSON.stringify({ message: "Email already sent" }),
+        body: JSON.stringify({ message: "Email already sent for this token" }),
       };
     }
 
     // Send verification email
-    await sendVerificationEmail(email, token, firstName);
+    console.log("Sending verification email...");
+    await sendVerificationEmail(email, token, first_name || "User");
 
     // Track email in DynamoDB
+    console.log("Tracking email in DynamoDB...");
     await trackEmailSent(email, token);
 
-    console.log(`Verification email sent successfully to ${email}`);
+    console.log("Email verification process completed successfully");
     return {
       statusCode: 200,
       body: JSON.stringify({ message: "Verification email sent successfully" }),
     };
   } catch (error) {
-    console.error("Error processing request:", error);
-    throw error;
+    console.error("Error in Lambda handler:", error);
+    return {
+      statusCode: 500,
+      body: JSON.stringify({ error: "Failed to process verification email" }),
+    };
   }
 };
 
 /**
- * Check if email with this token was already sent
+ * Check if email was already sent for this token
  */
-async function checkIfEmailSent(email, token) {
-  try {
-    const params = {
-      TableName: DYNAMODB_TABLE_NAME,
-      KeyConditionExpression: "email = :email",
-      FilterExpression: "contains(#tokenAttr, :token)",
-      ExpressionAttributeNames: {
-        "#tokenAttr": "token",
-      },
-      ExpressionAttributeValues: {
-        ":email": email,
-        ":token": token,
-      },
-    };
+async function checkExistingEmail(email, token) {
+  const params = {
+    TableName: DYNAMODB_TABLE_NAME,
+    KeyConditionExpression: "email = :email",
+    FilterExpression: "token = :token",
+    ExpressionAttributeValues: {
+      ":email": email,
+      ":token": token,
+    },
+  };
 
+  try {
     const result = await docClient.send(new QueryCommand(params));
-    return result.Items && result.Items.length > 0;
+    console.log(`Found ${result.Items.length} existing email records`);
+    return result.Items;
   } catch (error) {
-    console.error("Error checking if email was sent:", error);
-    return false; // If error, proceed with sending email
+    console.error("Error checking existing emails:", error);
+    // Don't throw - allow email to be sent if check fails
+    return [];
   }
 }
 
@@ -166,86 +174,63 @@ async function trackEmailSent(email, token) {
 }
 
 /**
- * Generate HTML email content
+ * Generate plain text email
+ */
+function generateEmailText(firstName, verificationLink) {
+  return `
+Hello ${firstName},
+
+Welcome! To complete your registration, please verify your email address by clicking the link below:
+
+${verificationLink}
+
+⚠️ IMPORTANT: This verification link will expire in 1 minute. Please verify your email immediately.
+
+If you didn't create an account, please ignore this email.
+
+This is an automated message, please do not reply.
+  `.trim();
+}
+
+/**
+ * Generate HTML email with styling
  */
 function generateEmailHtml(firstName, verificationLink) {
-  const name = firstName || "there";
-
   return `
     <!DOCTYPE html>
     <html>
     <head>
-      <style>
-        body {
-          font-family: Arial, sans-serif;
-          line-height: 1.6;
-          color: #333;
-        }
-        .container {
-          max-width: 600px;
-          margin: 0 auto;
-          padding: 20px;
-        }
-        .header {
-          background-color: #4CAF50;
-          color: white;
-          padding: 20px;
-          text-align: center;
-          border-radius: 5px 5px 0 0;
-        }
-        .content {
-          background-color: #f9f9f9;
-          padding: 30px;
-          border-radius: 0 0 5px 5px;
-        }
-        .button {
-          display: inline-block;
-          padding: 12px 30px;
-          background-color: #4CAF50;
-          color: white;
-          text-decoration: none;
-          border-radius: 5px;
-          margin: 20px 0;
-        }
-        .footer {
-          text-align: center;
-          margin-top: 20px;
-          font-size: 12px;
-          color: #666;
-        }
-        .warning {
-          background-color: #fff3cd;
-          border: 1px solid #ffc107;
-          padding: 10px;
-          border-radius: 5px;
-          margin: 15px 0;
-        }
-      </style>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Verify Your Email</title>
     </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h1>Welcome to Our Application!</h1>
+    <body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f4f4f4;">
+      <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 20px;">
+        <div style="background-color: #4CAF50; color: white; padding: 20px; text-align: center;">
+          <h1 style="margin: 0;">Email Verification</h1>
         </div>
-        <div class="content">
-          <h2>Hi ${name},</h2>
-          <p>Thank you for registering! To complete your registration, please verify your email address by clicking the button below:</p>
+        <div style="padding: 30px; line-height: 1.6; color: #333;">
+          <p style="font-size: 16px;">Hello <strong>${firstName}</strong>,</p>
+          <p>Welcome! To complete your registration, please verify your email address by clicking the button below:</p>
           
-          <div style="text-align: center;">
-            <a href="${verificationLink}" class="button">Verify Email Address</a>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${verificationLink}" 
+               style="display: inline-block; padding: 15px 30px; background-color: #4CAF50; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">
+              Verify Email Address
+            </a>
           </div>
           
-          <div class="warning">
+          <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0;">
             <strong>⚠️ Important:</strong> This verification link will expire in <strong>1 minute</strong>. Please verify your email immediately.
           </div>
           
-          <p>If the button doesn't work, copy and paste this link into your browser:</p>
-          <p style="word-break: break-all; color: #4CAF50;">${verificationLink}</p>
+          <p style="font-size: 14px;">If the button doesn't work, copy and paste this link into your browser:</p>
+          <p style="word-break: break-all; color: #4CAF50; font-size: 12px;">${verificationLink}</p>
           
-          <p>If you didn't create an account, please ignore this email.</p>
+          <p style="font-size: 14px; color: #666;">If you didn't create an account, please ignore this email.</p>
         </div>
-        <div class="footer">
-          <p>This is an automated message, please do not reply.</p>
+        <div style="background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 12px; color: #666;">
+          <p style="margin: 0;">This is an automated message, please do not reply.</p>
         </div>
       </div>
     </body>
