@@ -252,27 +252,3 @@ function generateEmailHtml(firstName, verificationLink) {
     </html>
   `;
 }
-
-/**
- * Generate plain text email content
- */
-function generateEmailText(firstName, verificationLink) {
-  const name = firstName || "there";
-
-  return `
-Welcome to Our Application!
-
-Hi ${name},
-
-Thank you for registering! To complete your registration, please verify your email address by clicking the link below:
-
-${verificationLink}
-
-IMPORTANT: This verification link will expire in 1 minute. Please verify your email immediately.
-
-If you didn't create an account, please ignore this email.
-
----
-This is an automated message, please do not reply.
-  `.trim();
-}
