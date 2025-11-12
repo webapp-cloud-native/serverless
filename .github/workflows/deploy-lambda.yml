@@ -1,62 +1,60 @@
 name: Deploy Lambda Function
 
 on:
-    push:
-        branches:
-            - main
+  pull_request:
+    types: [closed]
+    branches:
+      - main
 
 jobs:
-    deploy:
-        runs-on: ubuntu-latest
-        if: github.repository == 'webapp-cloud-native/serverless'
+  deploy:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
 
-        steps:
-            - name: Checkout code
-              uses: actions/checkout@v3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
 
-            - name: Setup Node.js
-              uses: actions/setup-node@v3
-              with:
-                  node-version: "20"
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: "18"
 
-            - name: Install dependencies
-              run: npm install --production
+      - name: Install dependencies
+        run: |
+          npm install
 
-            - name: Create deployment package
-              run: |
-                  zip -r lambda-function.zip index.js node_modules/ package.json
+      - name: Create deployment package
+        run: |
+          zip -r lambda-function.zip index.js package.json package-lock.json node_modules/
 
-            - name: Configure AWS credentials for DEV
-              uses: aws-actions/configure-aws-credentials@v2
-              with:
-                  aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
-                  aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
-                  aws-region: us-east-1
+      - name: Configure AWS credentials for DEMO
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.DEMO_AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.DEMO_AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
 
-            - name: Deploy to DEV Lambda
-              run: |
-                  aws lambda update-function-code \
-                    --function-name aniruddha-dev-vpc-email-verification \
-                    --zip-file fileb://lambda-function.zip
+      - name: Deploy to DEMO Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name aniruddha-demo-vpc-email-verification \
+            --zip-file fileb://lambda-function.zip \
+            --region us-east-1
 
-            - name: Wait for DEV deployment
-              run: sleep 10
+      - name: Wait for DEMO deployment
+        run: |
+          aws lambda wait function-updated \
+            --function-name aniruddha-demo-vpc-email-verification \
+            --region us-east-1
 
-            - name: Configure AWS credentials for DEMO
-              uses: aws-actions/configure-aws-credentials@v2
-              with:
-                  aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEMO }}
-                  aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEMO }}
-                  aws-region: us-east-1
-
-            - name: Deploy to DEMO Lambda
-              run: |
-                  aws lambda update-function-code \
-                    --function-name aniruddha-demo-vpc-email-verification \
-                    --zip-file fileb://lambda-function.zip
-
-            - name: Deployment Summary
-              run: |
-                  echo "✅ Lambda function deployed successfully to DEV and DEMO accounts"
-                  echo "DEV Function: aniruddha-dev-vpc-email-verification"
-                  echo "DEMO Function: aniruddha-demo-vpc-email-verification"
+      - name: Deployment Summary
+        run: |
+          echo "================================="
+          echo "    DEPLOYMENT SUMMARY"
+          echo "================================="
+          echo "✅ Lambda Function: aniruddha-demo-vpc-email-verification"
+          echo "✅ Region: us-east-1"
+          echo "✅ Account: DEMO"
+          echo "================================="
+          echo "Lambda function updated successfully!"
