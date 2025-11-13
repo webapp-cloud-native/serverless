@@ -33,7 +33,7 @@ exports.handler = async (event) => {
     const snsMessage = JSON.parse(event.Records[0].Sns.Message);
     console.log("SNS Message:", JSON.stringify(snsMessage, null, 2));
 
-    // CRITICAL FIX: Changed from firstName to first_name to match SNS message
+    // CRITICAL FIX: Changed from first_name to first_name to match SNS message
     const { email, token, first_name } = snsMessage;
 
     if (!email || !token) {
@@ -85,8 +85,10 @@ exports.handler = async (event) => {
 async function checkExistingEmail(email, token) {
   const params = {
     TableName: DYNAMODB_TABLE_NAME,
-    KeyConditionExpression: "email = :email",
-    FilterExpression: "token = :token",
+    FilterExpression: "email = :email AND #tok = :token",
+    ExpressionAttributeNames: {
+      "#tok": "token", // Map #tok to the reserved word "token"
+    },
     ExpressionAttributeValues: {
       ":email": email,
       ":token": token,
@@ -107,7 +109,7 @@ async function checkExistingEmail(email, token) {
 /**
  * Send verification email via SES
  */
-async function sendVerificationEmail(email, token, firstName) {
+async function sendVerificationEmail(email, token, first_name) {
   const verificationLink = `https://${DOMAIN_NAME}/v1/user/verify?email=${encodeURIComponent(
     email
   )}&token=${token}`;
@@ -124,11 +126,11 @@ async function sendVerificationEmail(email, token, firstName) {
       },
       Body: {
         Html: {
-          Data: generateEmailHtml(firstName, verificationLink),
+          Data: generateEmailHtml(first_name, verificationLink),
           Charset: "UTF-8",
         },
         Text: {
-          Data: generateEmailText(firstName, verificationLink),
+          Data: generateEmailText(first_name, verificationLink),
           Charset: "UTF-8",
         },
       },
@@ -176,9 +178,9 @@ async function trackEmailSent(email, token) {
 /**
  * Generate plain text email
  */
-function generateEmailText(firstName, verificationLink) {
+function generateEmailText(first_name, verificationLink) {
   return `
-Hello ${firstName},
+Hello ${first_name},
 
 Welcome! To complete your registration, please verify your email address by clicking the link below:
 
@@ -195,7 +197,7 @@ This is an automated message, please do not reply.
 /**
  * Generate HTML email with styling
  */
-function generateEmailHtml(firstName, verificationLink) {
+function generateEmailHtml(first_name, verificationLink) {
   return `
     <!DOCTYPE html>
     <html>
@@ -210,7 +212,7 @@ function generateEmailHtml(firstName, verificationLink) {
           <h1 style="margin: 0;">Email Verification</h1>
         </div>
         <div style="padding: 30px; line-height: 1.6; color: #333;">
-          <p style="font-size: 16px;">Hello <strong>${firstName}</strong>,</p>
+          <p style="font-size: 16px;">Hello <strong>${first_name}</strong>,</p>
           <p>Welcome! To complete your registration, please verify your email address by clicking the button below:</p>
           
           <div style="text-align: center; margin: 30px 0;">
