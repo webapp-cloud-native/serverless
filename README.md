@@ -101,7 +101,3 @@ The function handles:
 ## Logs
 
 All operations are logged to CloudWatch Logs for monitoring and debugging.
-
-## License
-
-MIT
