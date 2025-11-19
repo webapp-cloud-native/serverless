@@ -182,7 +182,7 @@ function generateEmailText(first_name, verificationLink) {
   return `
 Hello ${first_name},
 
-Welcome! To complete your registration, please verify your email address by clicking the link below:
+Welcome! To complete your registration for Assigmnet 9 DEMO, please verify your email address by clicking the link below:
 
 ${verificationLink}
 
