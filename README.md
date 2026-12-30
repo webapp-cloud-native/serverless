@@ -38,7 +38,7 @@ cat > test-event.json << 'EOF'
   "Records": [
     {
       "Sns": {
-        "Message": "{\"email\":\"test@example.com\",\"token\":\"test-uuid-123\",\"firstName\":\"Test\"}"
+        "Message": "{\"email\":\"test@example.com\",\"token\":\"test-uuid-123\",\"first_name\":\"Test\"}"
       }
     }
   ]
@@ -48,11 +48,11 @@ EOF
 
 ## Deployment
 
-Deployment is automated via GitHub Actions CI/CD pipeline. On every push to the main branch:
+Deployment is automated via GitHub Actions CI/CD pipeline. When a pull request is merged into `main`:
 
 1. Dependencies are installed
 2. Function code is packaged into a ZIP file
-3. ZIP is uploaded to AWS Lambda in both DEV and DEMO accounts
+3. ZIP is uploaded to AWS Lambda in the DEMO account
 
 ## Message Format
 
@@ -61,14 +61,14 @@ The Lambda function expects SNS messages in the following JSON format:
 {
   "email": "user@example.com",
   "token": "uuid-v4-token",
-  "firstName": "John"
+  "first_name": "John"
 }
 ```
 
 ## Features
 
 - ✅ Sends HTML and plain text verification emails
-- ✅ Prevents duplicate email sends using DynamoDB tracking
+- ✅ Skips repeat sends for the same email and token using DynamoDB tracking (best effort: if the lookup fails, the email is still sent)
 - ✅ 1-minute token expiration warning
 - ✅ Professional email template
 - ✅ Comprehensive error handling and logging
@@ -86,9 +86,9 @@ The verification email includes:
 
 Emails are tracked in DynamoDB with:
 - Email address (partition key)
-- Timestamp (sort key)
+- Timestamp
 - Token
-- TTL (auto-expires after 2 minutes)
+- TTL (eligible for expiry after 2 minutes)
 
 ## Error Handling
 
