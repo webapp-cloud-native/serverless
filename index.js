@@ -3,7 +3,7 @@ const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
 const {
   DynamoDBDocumentClient,
   PutCommand,
-  QueryCommand,
+  GetCommand,
 } = require("@aws-sdk/lib-dynamodb");
 
 // Initialize AWS clients
@@ -47,9 +47,9 @@ exports.handler = async (event) => {
     console.log(`Processing verification for: ${email}`);
 
     // Check if email was already sent for this token (prevent duplicates)
-    const existingEmails = await checkExistingEmail(email, token);
+    const alreadySent = await checkExistingEmail(email, token);
 
-    if (existingEmails && existingEmails.length > 0) {
+    if (alreadySent) {
       console.log(`Duplicate email detected for ${email}, skipping send`);
       return {
         statusCode: 200,
@@ -83,26 +83,20 @@ exports.handler = async (event) => {
  * Check if email was already sent for this token
  */
 async function checkExistingEmail(email, token) {
+  // The table is keyed on email alone, so there is at most one record per address
   const params = {
     TableName: DYNAMODB_TABLE_NAME,
-    FilterExpression: "email = :email AND #tok = :token",
-    ExpressionAttributeNames: {
-      "#tok": "token", // Map #tok to the reserved word "token"
-    },
-    ExpressionAttributeValues: {
-      ":email": email,
-      ":token": token,
-    },
+    Key: { email },
+    ConsistentRead: true,
   };
 
   try {
-    const result = await docClient.send(new QueryCommand(params));
-    console.log(`Found ${result.Items.length} existing email records`);
-    return result.Items;
+    const { Item } = await docClient.send(new GetCommand(params));
+    return Boolean(Item && Item.token === token);
   } catch (error) {
     console.error("Error checking existing emails:", error);
     // Don't throw - allow email to be sent if check fails
-    return [];
+    return false;
   }
 }
 
